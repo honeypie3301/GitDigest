@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { access, appendFile, cp, mkdir, readFile, rename } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -23,32 +23,39 @@ if (process.platform !== 'win32' || process.arch !== 'x64' || Number(process.ver
 await mkdir(payload, { recursive: true });
 await mkdir(tools, { recursive: true });
 try {
-  await access(archive);
+  await verifyGit(archive);
 } catch (error) {
-  if (error.code !== 'ENOENT') throw error;
+  if (error.code !== 'ENOENT' && error.code !== 'GITDIGEST_MINGIT_CHECKSUM') throw error;
   const temp = path.join(tools, `MinGit-${process.pid}.zip`);
-  const response = await fetch('https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/MinGit-2.56.1-64-bit.zip');
-  if (!response.ok || !response.body) throw new Error(`MinGit download failed (HTTP ${response.status}).`);
-  await pipeline(Readable.fromWeb(response.body), createWriteStream(temp, { flags: 'wx' }));
-  await verifyGit(temp);
-  await rename(temp, archive);
+  try {
+    const response = await fetch('https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/MinGit-2.56.1-64-bit.zip');
+    if (!response.ok || !response.body) throw new Error(`MinGit download failed (HTTP ${response.status}).`);
+    await pipeline(Readable.fromWeb(response.body), createWriteStream(temp, { flags: 'wx' }));
+    await verifyGit(temp);
+    await rename(temp, archive);
+  } finally {
+    await rm(temp, { force: true });
+  }
 }
-await verifyGit(archive);
-const javaRuntime = path.join(payload, 'java-runtime');
-const javaClasses = path.join(payload, 'java-classes');
-await mkdir(javaClasses, { recursive: true });
-if (!await access(path.join(javaRuntime, 'bin/java.exe')).then(() => true, () => false)) {
+const javaStage = await mkdtemp(path.join(payload, 'java-stage-'));
+try {
+  const javaRuntime = path.join(javaStage, 'runtime');
+  const javaClasses = path.join(javaStage, 'classes');
+  await mkdir(javaClasses);
   execFileSync('jlink.exe', [
     '--add-modules', 'java.base,java.logging',
     '--strip-debug', '--no-header-files', '--no-man-pages', '--output', javaRuntime,
   ], { stdio: 'inherit', windowsHide: true });
+  const cfrJar = path.join(project, 'bin/cfr.jar');
+  execFileSync('javac.exe', ['--release', '11', '-cp', cfrJar, '-d', javaClasses, path.join(project, 'bin/GitDigestCfr.java')], { stdio: 'inherit', windowsHide: true });
+  execFileSync('jar.exe', ['--create', '--file', path.join(javaRuntime, 'GitDigestCfr.jar'), '-C', javaClasses, '.'], { stdio: 'inherit', windowsHide: true });
+  await cp(cfrJar, path.join(javaRuntime, 'cfr.jar'));
+  await cp(path.join(project, 'bin/CFR-LICENSE.txt'), path.join(javaRuntime, 'CFR-LICENSE.txt'));
+  execFileSync('tar.exe', ['--format', 'zip', '-cf', path.join(payload, 'java.zip'), '-C', javaRuntime, '.'], { stdio: 'inherit', windowsHide: true });
+} finally {
+  // mkdtemp creates this directory under the build payload for this run alone.
+  await rm(javaStage, { recursive: true, force: true });
 }
-const cfrJar = path.join(project, 'bin/cfr.jar');
-execFileSync('javac.exe', ['--release', '11', '-cp', cfrJar, '-d', javaClasses, path.join(project, 'bin/GitDigestCfr.java')], { stdio: 'inherit', windowsHide: true });
-execFileSync('jar.exe', ['--create', '--file', path.join(javaRuntime, 'GitDigestCfr.jar'), '-C', javaClasses, '.'], { stdio: 'inherit', windowsHide: true });
-await cp(cfrJar, path.join(javaRuntime, 'cfr.jar'));
-await cp(path.join(project, 'bin/CFR-LICENSE.txt'), path.join(javaRuntime, 'CFR-LICENSE.txt'));
-execFileSync('tar.exe', ['--format', 'zip', '-cf', path.join(payload, 'java.zip'), '-C', javaRuntime, '.'], { stdio: 'inherit', windowsHide: true });
 await Promise.all([
   cp(archive, path.join(payload, 'mingit.zip')),
   pipeline(createReadStream(process.execPath), createGzip({ level: 3 }), createWriteStream(path.join(payload, 'node.exe.gz'))),
@@ -112,5 +119,5 @@ async function packageExe(source, destination) {
 
 async function verifyGit(file) {
   const digest = createHash('sha256').update(await readFile(file)).digest('hex');
-  if (digest !== checksum) throw new Error(`MinGit checksum mismatch: ${file}`);
+  if (digest !== checksum) throw Object.assign(new Error(`MinGit checksum mismatch: ${file}`), { code: 'GITDIGEST_MINGIT_CHECKSUM' });
 }

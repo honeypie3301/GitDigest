@@ -21,14 +21,17 @@ export function IngestionPresets({ settings, onApply, disabled }: { settings: In
     </summary>
     <fieldset aria-label="Manage ingestion presets" disabled={disabled} className="mt-2 space-y-2 rounded-xl border-2 border-[#30363d] bg-[#161b22] p-3 disabled:opacity-50">
     <div className="flex flex-wrap gap-2 text-xs">
-      <select aria-label="Saved ingestion preset" className={`${controlClass} max-w-full min-w-0`} value={selected} onChange={event => {
-        const value = event.target.value; setSelected(value);
-        const preset = presets.find(p => p.name === value);
-        if (preset) { onApply(preset); setName(preset.name); }
-      }}>
-        <option value="">Choose preset…</option>
-        {presets.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
-      </select>
+      <div className="relative w-44 max-w-full min-w-0">
+        <select aria-label="Saved ingestion preset" disabled={!presets.length} className={`${controlClass} preset-select w-full appearance-none truncate pr-8 scheme-dark enabled:cursor-pointer enabled:hover:border-amber-500/60 disabled:text-gray-400`} value={selected} onChange={event => {
+          const value = event.target.value; setSelected(value);
+          const preset = presets.find(p => p.name === value);
+          if (preset) { onApply(preset); setName(preset.name); }
+        }}>
+          <option value="">{presets.length ? 'Choose preset…' : 'No saved presets'}</option>
+          {presets.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+        </select>
+        <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 text-gray-400" />
+      </div>
       <input aria-label="Preset name" maxLength={80} placeholder="Preset name" value={name} onChange={event => setName(event.target.value)} className={`${controlClass} min-w-0`} />
       <button type="button" className={`${buttonClass} text-amber-300`} disabled={!name.trim()} onClick={() => {
         const clean = name.trim();

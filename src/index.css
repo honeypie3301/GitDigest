@@ -84,6 +84,54 @@
   box-shadow: 4px 4px 0 0 #b45309;
 }
 
+@supports (appearance: base-select) {
+  .preset-select,
+  .preset-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .preset-select::picker(select) {
+    margin-block: 4px;
+    max-inline-size: min(24rem, calc(100vw - 2rem));
+    max-block-size: 15rem;
+    padding: 4px;
+    border: 2px solid #30363d;
+    border-radius: 0.5rem;
+    background: #161b22;
+    color: #e6edf3;
+    box-shadow: 4px 4px 0 #000;
+  }
+
+  .preset-select::picker-icon {
+    display: none;
+  }
+
+  .preset-select:open {
+    border-color: #f59e0b;
+  }
+
+  .preset-select:open + svg {
+    rotate: 180deg;
+    color: #fbbf24;
+  }
+
+  .preset-select option {
+    border-radius: 0.25rem;
+    padding: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .preset-select option:hover,
+  .preset-select option:focus-visible {
+    background: #30363d;
+  }
+
+  .preset-select option:checked {
+    color: #fcd34d;
+    font-weight: 600;
+  }
+}
+
 /* Prevent any boxes or textareas from being resizable or draggable */
 textarea,
 .resize-none {
